@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Echo of Qur'an — Offline Flow</title>
+<style>
+:root{
+  --bg1:#070709; --bg2:#121217;
+  --panel: rgba(18,18,20,0.86);
+  --emerald:#00e6c0; --gold:#d4af37;
+  --text:#e8eaeb; --muted:#9aa3a9;
+}
+*{box-sizing:border-box}
+body{ margin:0; min-height:100vh; background:linear-gradient(180deg,var(--bg1),var(--bg2)); color:var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Naskh Arabic", Arial;
+  display:flex; align-items:center; justify-content:center; padding:18px; }
+
+.container{ width:100%; max-width:980px; display:flex; flex-direction:column; gap:18px; }
+
+/* welcome */
+#welcome{ text-align:center; padding:28px; }
+#welcome h1{ margin:0; color:var(--gold); font-size:clamp(24px,5vw,40px); text-shadow:0 0 10px rgba(212,175,55,.45); }
+#welcome p{ margin:12px 0 22px; color:var(--emerald); font-size:clamp(15px,3.8vw,18px); }
+#startBtn{ background:var(--emerald); color:#00110d; border:none; padding:12px 30px; border-radius:14px; font-weight:700; cursor:pointer; font-size:clamp(14px,3.8vw,16px); box-shadow:0 8px 22px rgba(0,230,192,.12); }
+#startBtn:active{transform:scale(.99)}
+
+/* app header */
+.app{ display:none; gap:12px; }
+header.bar{ display:flex; align-items:center; justify-content:space-between; padding:12px; background:var(--panel); border-radius:12px; backdrop-filter: blur(5px); border:1px solid rgba(255,255,255,0.02); }
+.brand{ display:flex; align-items:center; gap:10px; }
+.brand h2{ margin:0; color:var(--gold); font-size:clamp(18px,3.6vw,26px); font-weight:700; }
+.status{ font-size:14px; color:var(--muted); margin-left:8px; }
+
+/* toggle */
+#toggleBtn{ border-radius:10px; border:1px solid rgba(255,255,255,0.04); background:transparent; color:var(--emerald); padding:8px 12px; font-weight:700; cursor:pointer; }
+#toggleBtn.paused{ color:#fff; background:rgba(255,77,77,0.12); border-color: rgba(255,77,77,0.16); }
+
+/* panel */
+.panel{ background:var(--panel); border-radius:14px; padding:18px; border:1px solid rgba(255,255,255,0.02); box-shadow:0 8px 28px rgba(0,0,0,0.5); }
+#surahName{ text-align:center; color:var(--emerald); font-size:14px; margin-bottom:8px; text-shadow:0 0 8px rgba(0,230,192,.4); }
+.ayah{ direction:rtl; text-align:center; font-size:clamp(20px,6vw,36px); line-height:1.7; color:#fff; margin:8px 0; word-break:break-word; text-shadow:0 0 12px rgba(0,230,192,0.18); }
+.translation{ text-align:center; color:var(--muted); font-size:clamp(14px,3.6vw,18px); margin-bottom:10px; }
+.divider{ height:1px; background:linear-gradient(90deg,transparent, rgba(212,175,55,0.12), transparent); margin:14px 0; }
+.upcomingLabel{ text-align:center; color:var(--gold); font-size:13px; margin-bottom:8px; }
+.nextAyah{ direction:rtl; text-align:center; color:#f7f5ea; font-size:clamp(16px,4.8vw,24px); }
+.nextTrans{ text-align:center; color:#e6dec6; font-size:13px; margin-top:6px; }
+.helper{ text-align:center; color:var(--muted); font-size:13px; margin-top:12px; }
+
+/* loading overlay */
+#loadingOverlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg, rgba(2,2,2,0.35), rgba(2,2,2,0.45)); z-index:9999; color:var(--text); font-size:16px; gap:12px; flex-direction:column; }
+.hidden{display:none!important}
+
+/* responsive tweaks */
+@media (max-width:520px){ header.bar{ padding:10px } #startBtn{ width:100%; } }
+</style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Welcome -->
+    <section id="welcome">
+      <h1>Echo of Qur'an</h1>
+      <p>You will be the one who understands what Allah revealed.</p>
+      <button id="startBtn">▶️ Start (Load Qur'an)</button>
+      <div class="helper" id="supportNote" style="margin-top:10px;color:var(--muted)"></div>
+    </section>
+
+    <!-- App -->
+    <section id="app" class="app" aria-live="polite">
+      <header class="bar">
+        <div class="brand">
+          <h2>Echo of Qur'an</h2>
+          <div class="status" id="statusText">Paused</div>
+        </div>
+        <div>
+          <button id="toggleBtn" class="paused" aria-pressed="false">▶️ Continue</button>
+        </div>
+      </header>
+
+      <div class="panel">
+        <div id="surahName">—</div>
+
+        <div id="current" aria-live="polite">
+          <div id="currentAyah" class="ayah">—</div>
+          <div id="currentTrans" class="translation">—</div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="upcomingLabel">Upcoming Ayah</div>
+        <div id="nextAyah" class="nextAyah"></div>
+        <div id="nextTrans" class="nextTrans"></div>
+
+        <div class="helper" id="helper">Press Continue then recite — app will follow your recitation in flow.</div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- loading overlay -->
+  <div id="loadingOverlay" class="hidden" role="status" aria-live="polite">
+    <div id="loadingText">Loading Qur'an…</div>
+    <div id="loadingSub" style="opacity:.85;font-size:13px;color:var(--muted)"></div>
+  </div>
+
+<script>
+/* ============================
+   Offline full-Qur'an strategy
+   ============================
+ - The app will first try to load './quran.json' from the same folder (offline).
+ - If that fails, it will fall back to fetching from the API.
+ - To run fully offline, follow instructions in the assistant message to create quran.json.
+ - quran.json should have structure { "arabic": <api arabic response .data>, "english": <api english response .data> }
+   which matches the alquran.cloud responses the app expects.
+============================*/
+
+/* Config */
+const GLOBAL_MATCH_THRESHOLD = 0.32;
+const NEXT_MATCH_THRESHOLD = 0.25;
+const CACHE_KEY = 'echo_quran_cache_v1';
+const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+
+/* DOM */
+const startBtn = document.getElementById('startBtn');
+const welcome = document.getElementById('welcome');
+const app = document.getElementById('app');
+const toggleBtn = document.getElementById('toggleBtn');
+const statusText = document.getElementById('statusText');
+
+const surahNameEl = document.getElementById('surahName');
+const currentAyahEl = document.getElementById('currentAyah');
+const currentTransEl = document.getElementById('currentTrans');
+const nextAyahEl = document.getElementById('nextAyah');
+const nextTransEl = document.getElementById('nextTrans');
+const helperEl = document.getElementById('helper');
+
+const loadingOverlay = document.getElementById('loadingOverlay');
+const loadingText = document.getElementById('loadingText');
+const loadingSub = document.getElementById('loadingSub');
+const supportNote = document.getElementById('supportNote');
+
+/* State */
+let quranData = null;
+let flat = [];
+let recognition = null;
+let listening = false;
+let currentSurah = null;
+let currentAyahIndex = null;
+
+/* Feature detect */
+const hasSpeech = ('SpeechRecognition' in window) || ('webkitSpeechRecognition' in window);
+if(!hasSpeech){
+  supportNote.textContent = "Speech recognition not supported in this browser. Use Chrome/Edge desktop or Android for full functionality.";
+}
+
+/* Normalize & similarity */
+function normalizeArabic(text){
+  if(!text) return '';
+  return text
+    .replace(/[\u064B-\u065F]/g,'') // remove diacritics
+    .replace(/ٱ/g,'ا').replace(/[أإآ]/g,'ا')
+    .replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/[،؟؛.,\/\-\(\)«»\"']/g,' ')
+    .replace(/\s+/g,' ').trim().toLowerCase();
+}
+function similarity(a,b){
+  if(!a || !b) return 0;
+  const A = a.split(' ').filter(Boolean);
+  const B = new Set(b.split(' ').filter(Boolean));
+  if(A.length === 0) return 0;
+  let hits = 0;
+  for(const w of A) if(B.has(w)) hits++;
+  return hits / A.length;
+}
+
+/* Try local quran.json first, else API */
+async function loadQuranData(){
+  // 1) try local file './quran.json'
+  loadingOverlay.classList.remove('hidden');
+  loadingText.textContent = "Loading local quran.json if present…";
+  loadingSub.textContent = "If not present, we'll fetch from API (online).";
+  try{
+    const res = await fetch('./quran.json', {cache: 'no-store'});
+    if(res.ok){
+      const obj = await res.json();
+      // The expected structure: { arabic: { surahs: [...] }, english: { surahs: [...] } }
+      if(obj && (obj.arabic || obj.ar) && (obj.english || obj.en)){
+        // handle some variant structures
+        const arabic = obj.arabic || obj.ar || obj.data || obj;
+        const english = obj.english || obj.en || obj.data || obj;
+        // if the file is a combined object like {arabic: {...}, english: {...}}
+        if(arabic.surahs && english.surahs){
+          loadingOverlay.classList.add('hidden');
+          return {arabic: arabic, english: english};
+        }
+      }
+      // fallback proceed to API if structure not right
+      console.warn('local quran.json found but structure unexpected, falling back to API.');
+    }
+  }catch(e){
+    // no local file or error, continue to API
+  }
+
+  // 2) Fallback: fetch from official API (online)
+  loadingText.textContent = "Fetching Qur'an from API (online)…";
+  loadingSub.textContent = "This requires an internet connection.";
+  try{
+    const [arRes, enRes] = await Promise.all([
+      fetch('https://api.alquran.cloud/v1/quran/quran-uthmani'),
+      fetch('https://api.alquran.cloud/v1/quran/en.sahih')
+    ]);
+    const ar = await arRes.json();
+    const en = await enRes.json();
+    loadingOverlay.classList.add('hidden');
+    return {arabic: ar.data, english: en.data};
+  }catch(err){
+    loadingOverlay.classList.add('hidden');
+    throw err;
+  }
+}
+
+/* Flatten for fast matching */
+function buildFlatIndex(){
+  flat = [];
+  const surahs = quranData.arabic.surahs;
+  for(let si=0; si<surahs.length; si++){
+    const s = surahs[si];
+    for(let ai=0; ai<s.ayahs.length; ai++){
+      const arabicText = s.ayahs[ai].text;
+      const engText = quranData.english.surahs[si].ayahs[ai].text;
+      flat.push({
+        surahIndex: si,
+        ayahIndex: ai,
+        arabic: arabicText,
+        normAr: normalizeArabic(arabicText),
+        english: engText,
+        surahNameEn: s.englishName,
+        surahNameAr: s.name
+      });
+    }
+  }
+}
+
+/* Recognition & flow */
+function makeRecognizer(){
+  if(!hasSpeech) return null;
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const r = new Rec();
+  r.lang = 'ar-SA';
+  r.interimResults = false;
+  r.continuous = true;
+
+  r.onresult = (evt) => {
+    const res = evt.results[evt.results.length - 1];
+    if(!res) return;
+    const spoken = (res[0]?.transcript || '').trim();
+    if(!spoken) return;
+    // show raw then match
+    currentAyahEl.textContent = spoken;
+    currentTransEl.textContent = 'Searching…';
+    handleSpokenArabic(spoken);
+  };
+
+  r.onend = ()=> {
+    if(listening){
+      try{ r.start(); }catch(e){ console.warn('restart', e); }
+    }
+  };
+  r.onerror = (e) => { console.warn('rec error', e); };
+  return r;
+}
+
+/* Flow logic:
+ - prefer matching next ayah in flow
+ - else full search across flat
+*/
+function handleSpokenArabic(spoken){
+  const normSpoken = normalizeArabic(spoken);
+
+  // flow-next attempt
+  if(currentSurah !== null && currentAyahIndex !== null){
+    // compute global index of next ayah
+    const nextGlobal = getGlobalIndex(currentSurah, currentAyahIndex + 1);
+    if(nextGlobal !== null){
+      const nextItem = flat[nextGlobal];
+      const scNext = similarity(normSpoken, nextItem.normAr);
+      if(scNext >= NEXT_MATCH_THRESHOLD){
+        setCurrentPosition(nextItem.surahIndex, nextItem.ayahIndex);
+        return;
+      }
+    }
+  }
+
+  // full search fallback
+  let best = null; let bestScore = 0;
+  for(const item of flat){
+    const sc = similarity(normSpoken, item.normAr);
+    if(sc > bestScore){ bestScore = sc; best = item; }
+  }
+
+  if(best && bestScore >= GLOBAL_MATCH_THRESHOLD){
+    setCurrentPosition(best.surahIndex, best.ayahIndex);
+  } else {
+    currentTransEl.textContent = 'Could not match this ayah. Try reciting a bit slower/clearer.';
+  }
+}
+
+/* get flat index for later */
+function getGlobalIndex(surahIdx, ayahIdx){
+  if(surahIdx == null || ayahIdx == null) return null;
+  if(surahIdx < 0 || ayahIdx < 0) return null;
+  const surah = quranData.arabic.surahs[surahIdx];
+  if(!surah) return null;
+  if(ayahIdx >= surah.ayahs.length) return null;
+  // sum counts
+  let idx = 0;
+  for(let i=0;i<surahIdx;i++) idx += quranData.arabic.surahs[i].ayahs.length;
+  idx += ayahIdx;
+  return idx;
+}
+
+/* set position and update UI */
+function setCurrentPosition(surahIdx, ayahIdx){
+  currentSurah = surahIdx;
+  currentAyahIndex = ayahIdx;
+  const surah = quranData.arabic.surahs[surahIdx];
+  const engSurah = quranData.english.surahs[surahIdx];
+  const ayahText = surah.ayahs[ayahIdx].text;
+  const engText = engSurah.ayahs[ayahIdx].text;
+
+  surahNameEl.textContent = `${engSurah.englishName || surah.englishName} (${surahIdx+1}:${ayahIdx+1})`;
+  currentAyahEl.textContent = ayahText;
+  currentTransEl.textContent = engText;
+
+  // upcoming
+  if(ayahIdx + 1 < surah.ayahs.length){
+    nextAyahEl.textContent = surah.ayahs[ayahIdx+1].text;
+    nextTransEl.textContent = engSurah.ayahs[ayahIdx+1].text;
+  } else {
+    // next surah first ayah
+    if(surahIdx + 1 < quranData.arabic.surahs.length){
+      const ns = quranData.arabic.surahs[surahIdx+1];
+      const nse = quranData.english.surahs[surahIdx+1];
+      nextAyahEl.textContent = ns.ayahs[0].text;
+      nextTransEl.textContent = nse.ayahs[0].text;
+    } else {
+      nextAyahEl.textContent = '';
+      nextTransEl.textContent = '';
+    }
+  }
+}
+
+/* Start/Stop */
+function startListening(){
+  if(!hasSpeech){ alert('Speech recognition not available. Use Chrome/Edge on desktop or Android.'); return; }
+  if(!recognition) recognition = makeRecognizer();
+  try{
+    recognition.start();
+    listening = true;
+    setPausedUI(false);
+  }catch(e){ console.warn('start err', e); }
+}
+function stopListening(){
+  if(recognition) try{ recognition.stop(); }catch(e){}
+  listening = false;
+  setPausedUI(true);
+}
+function setPausedUI(paused){
+  if(paused){
+    toggleBtn.classList.add('paused');
+    toggleBtn.textContent = '▶️ Continue';
+    toggleBtn.setAttribute('aria-pressed','false');
+    statusText.textContent = 'Paused';
+    helperEl.textContent = 'Paused — the last ayah remains.';
+  } else {
+    toggleBtn.classList.remove('paused');
+    toggleBtn.textContent = '⏸ Pause';
+    toggleBtn.setAttribute('aria-pressed','true');
+    statusText.textContent = 'Listening…';
+    helperEl.textContent = 'Listening — recite naturally; app will follow the flow.';
+  }
+}
+
+/* Boot: wiring */
+startBtn.addEventListener('click', async ()=>{
+  // load quran (local or api)
+  loadingOverlay.classList.remove('hidden');
+  loadingText.textContent = "Loading Qur'an data (local or network)…";
+  loadingSub.textContent = "If you want fully offline, place quran.json next to this file (see instructions).";
+  try{
+    quranData = await loadQuranData();
+    buildFlatIndex();
+    // show app
+    welcome.style.display = 'none';
+    app.style.display = 'block';
+    surahNameEl.textContent = 'Ready — press Continue or recite an ayah';
+    currentAyahEl.textContent = '—';
+    currentTransEl.textContent = '—';
+    if(flat.length > 0){
+      nextAyahEl.textContent = flat[0].arabic;
+      nextTransEl.textContent = flat[0].english;
+    }
+    setPausedUI(true);
+  }catch(e){
+    alert('Unable to load Qur\'an data. See console for details.');
+    console.error(e);
+  }finally{
+    loadingOverlay.classList.add('hidden');
+  }
+});
+
+toggleBtn.addEventListener('click', ()=>{
+  if(listening) stopListening(); else startListening();
+});
+
+// on hidden, pause
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden && listening) stopListening();
+});
+</script>
+</body>
+</html>
